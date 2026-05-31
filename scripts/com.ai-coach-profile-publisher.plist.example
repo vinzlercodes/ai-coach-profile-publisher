@@ -7,7 +7,7 @@
   <string>com.ai-coach-profile-publisher</string>
 
   <key>WorkingDirectory</key>
-  <string>/Users/vin/ai-coach-profile-publisher</string>
+  <string>/Users/vin/Documents/Agent Projects/ai-coach-profile-publisher</string>
 
   <key>ProgramArguments</key>
   <array>

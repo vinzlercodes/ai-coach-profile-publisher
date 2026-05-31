@@ -6,6 +6,12 @@ This repo does not store prompts, workspace names, file paths, model names, or a
 
 ## Setup
 
+Repo location:
+
+```bash
+cd "/Users/vin/Documents/Agent Projects/ai-coach-profile-publisher"
+```
+
 1. Install deps:
 
    ```bash
