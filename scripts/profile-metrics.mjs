@@ -1,0 +1,128 @@
+export const WORK_TYPES = ['feature', 'bug fix', 'refactor', 'code review', 'docs', 'test', 'style', 'config', 'other'];
+
+export const METRIC_KEYS = [
+  'aiPracticeScore',
+  'antiPatternRate',
+  'antiPatternResolutionRate',
+  'contextHealthScore',
+  'promptQualityScore',
+  'codeReviewVerificationScore',
+  'toolMasteryScore',
+  'agenticSdlcCoverage',
+];
+
+export function clampScore(value) {
+  if (!Number.isFinite(Number(value))) return 0;
+  return Math.max(0, Math.min(100, Math.round(Number(value))));
+}
+
+export function cleanRate(value) {
+  if (!Number.isFinite(Number(value))) return 0;
+  return Math.round(Math.max(0, Number(value)) * 10) / 10;
+}
+
+export function antiPatternRatePer100(occurrences, requests) {
+  if (!Number.isFinite(Number(occurrences)) || !Number.isFinite(Number(requests)) || Number(requests) <= 0) return 0;
+  return Math.round((Math.max(0, Number(occurrences)) / Number(requests)) * 1000) / 10;
+}
+
+export function computeAntiPatternResolutionRate(currentRate, previousRate) {
+  if (previousRate <= 0) return currentRate <= 0 ? 100 : 0;
+  return clampScore(((previousRate - currentRate) / previousRate) * 100);
+}
+
+function cleanWindow(window = {}) {
+  return {
+    fromDate: String(window.fromDate ?? ''),
+    toDate: String(window.toDate ?? ''),
+    requests: Math.max(0, Math.round(Number(window.requests ?? 0))),
+    antiPatternOccurrences: Math.max(0, Math.round(Number(window.antiPatternOccurrences ?? 0))),
+  };
+}
+
+function antiPatternInverseScore(current, currentRate) {
+  if (current.requests <= 0) return 20;
+  return clampScore(100 - currentRate * 3 + Math.max(0, currentRate - 10) * 2);
+}
+
+export function sanitizeProfileMetricsPayload(value = {}) {
+  const metrics = value.metrics ?? {};
+  return {
+    schemaVersion: 1,
+    generatedAt: typeof value.generatedAt === 'string' ? value.generatedAt : new Date().toISOString(),
+    current: cleanWindow(value.current),
+    previous: cleanWindow(value.previous),
+    metrics: Object.fromEntries(METRIC_KEYS.map(key => [
+      key,
+      key === 'antiPatternRate' ? cleanRate(metrics[key]) : clampScore(metrics[key]),
+    ])),
+  };
+}
+
+export function buildProfileMetricsPayload(input) {
+  const current = cleanWindow(input.current);
+  const previous = cleanWindow(input.previous);
+  const currentRate = antiPatternRatePer100(current.antiPatternOccurrences, current.requests);
+  const previousRate = antiPatternRatePer100(previous.antiPatternOccurrences, previous.requests);
+  const resolution = computeAntiPatternResolutionRate(currentRate, previousRate);
+  const antiPatternScore = antiPatternInverseScore(current, currentRate);
+  const metrics = {
+    aiPracticeScore: 0,
+    antiPatternRate: currentRate,
+    antiPatternResolutionRate: resolution,
+    contextHealthScore: clampScore(input.contextHealthScore),
+    promptQualityScore: clampScore(input.promptQualityScore),
+    codeReviewVerificationScore: clampScore(input.codeReviewVerificationScore),
+    toolMasteryScore: clampScore(input.toolMasteryScore),
+    agenticSdlcCoverage: clampScore(input.agenticSdlcCoverage),
+  };
+  metrics.aiPracticeScore = clampScore((
+    metrics.promptQualityScore +
+    metrics.codeReviewVerificationScore +
+    metrics.toolMasteryScore +
+    metrics.contextHealthScore +
+    metrics.agenticSdlcCoverage +
+    antiPatternScore +
+    metrics.antiPatternResolutionRate
+  ) / 7);
+  return sanitizeProfileMetricsPayload({
+    schemaVersion: 1,
+    generatedAt: input.generatedAt instanceof Date ? input.generatedAt.toISOString() : input.generatedAt,
+    current,
+    previous,
+    metrics,
+  });
+}
+
+function diversityBonus(count) {
+  if (count >= 5) return 10;
+  if (count >= 3) return 5;
+  return 0;
+}
+
+function mcpBonus(count) {
+  if (count >= 3) return 15;
+  if (count >= 1) return 10;
+  return 0;
+}
+
+export function computeAgenticSdlcCoverage(input) {
+  const total = Object.values(input.workTypeDistribution).reduce((sum, count) => sum + count, 0);
+  if (total === 0) return 0;
+  const activeWorkTypes = Object.values(input.workTypeDistribution).filter(count => count > 0).length;
+  return clampScore(
+    (input.workTypeDistribution['code review'] > 0 ? 15 : 0) +
+    (input.workTypeDistribution.test > 0 ? 15 : 0) +
+    (input.workTypeDistribution.docs > 0 ? 10 : 0) +
+    (input.workTypeDistribution.config > 0 ? 10 : 0) +
+    diversityBonus(activeWorkTypes) +
+    mcpBonus(input.mcpServerCount) +
+    (input.hasAgenticWorkflows ? 15 : 0) +
+    (input.hasWorkflows ? 10 : 0) +
+    (input.hasContextFiles ? 10 : 0)
+  );
+}
+
+export function groupScore(scores, group, fallback = 0) {
+  return scores.find(score => score.group === group)?.score ?? fallback;
+}

@@ -1,0 +1,15 @@
+{
+  "name": "ai-coach-profile-publisher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-only publisher for sanitized AI Engineering Coach GitHub profile metrics.",
+  "scripts": {
+    "publish": "node --import tsx scripts/publish-profile-metrics.mjs",
+    "dry-run": "node --import tsx scripts/publish-profile-metrics.mjs --dry-run",
+    "test": "node scripts/publish-profile-metrics.test.mjs"
+  },
+  "devDependencies": {
+    "tsx": "^4.22.3"
+  }
+}
