@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-01-01T00:00:00.000Z",
+  "current": {
+    "fromDate": "2025-12-03",
+    "toDate": "2026-01-01",
+    "requests": 0,
+    "antiPatternOccurrences": 0
+  },
+  "previous": {
+    "fromDate": "2025-11-03",
+    "toDate": "2025-12-02",
+    "requests": 0,
+    "antiPatternOccurrences": 0
+  },
+  "metrics": {
+    "aiPracticeScore": 0,
+    "antiPatternRate": 0,
+    "antiPatternResolutionRate": 100,
+    "contextHealthScore": 0,
+    "promptQualityScore": 0,
+    "codeReviewVerificationScore": 0,
+    "toolMasteryScore": 0,
+    "agenticSdlcCoverage": 0
+  }
+}

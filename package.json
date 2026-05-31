@@ -1,14 +1,30 @@
 {
   "name": "ai-coach-profile-publisher",
   "version": "0.1.0",
-  "private": true,
+  "description": "Publish sanitized Microsoft AI Engineer Coach metrics to a GitHub profile README SVG.",
+  "license": "MIT",
   "type": "module",
-  "description": "Local-only publisher for sanitized AI Engineering Coach GitHub profile metrics.",
-  "scripts": {
-    "publish": "node --import tsx scripts/publish-profile-metrics.mjs",
-    "dry-run": "node --import tsx scripts/publish-profile-metrics.mjs --dry-run",
-    "test": "node scripts/publish-profile-metrics.test.mjs"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vinzlercodes/ai-coach-profile-publisher.git"
   },
+  "bugs": {
+    "url": "https://github.com/vinzlercodes/ai-coach-profile-publisher/issues"
+  },
+  "homepage": "https://github.com/vinzlercodes/ai-coach-profile-publisher#readme",
+  "scripts": {
+    "publish": "node --import tsx scripts/cli.mjs publish",
+    "dry-run": "node --import tsx scripts/cli.mjs dry-run",
+    "install-profile-template": "node scripts/cli.mjs install-profile-template",
+    "test": "node scripts/publish-profile-metrics.test.mjs && node scripts/install-profile-template.test.mjs && node scripts/cli-config.test.mjs && node templates/profile-repo/scripts/render-ai-coach-metrics.test.mjs"
+  },
+  "keywords": [
+    "ai-engineer-coach",
+    "github-profile",
+    "readme",
+    "metrics",
+    "agentic-engineering"
+  ],
   "devDependencies": {
     "tsx": "^4.22.3"
   }

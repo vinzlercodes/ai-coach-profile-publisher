@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as https from 'node:https';
 import * as path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   WORK_TYPES,
   buildProfileMetricsPayload,
@@ -10,18 +10,30 @@ import {
   sanitizeProfileMetricsPayload,
 } from './profile-metrics.mjs';
 
-const DEFAULT_AI_COACH_REPO = '/Users/vin/Documents/Agent Projects/ai-engineering-coach';
+export const DEFAULT_EVENT_TYPE = 'ai-coach-metrics';
 
-function parseArgs(argv) {
+export function parseRepository(value) {
+  const repository = String(value ?? '').trim();
+  const match = repository.match(/^([^/\s]+)\/([^/\s]+)$/);
+  if (!match) throw new Error('Repository must use owner/repo format.');
+  return { owner: match[1], repo: match[2] };
+}
+
+export function parsePublishArgs(argv, env = process.env) {
   const args = {
     days: 30,
-    owner: 'vinzlercodes',
-    repo: 'vinzlercodes',
-    eventType: 'ai-coach-metrics',
+    owner: undefined,
+    repo: undefined,
+    eventType: DEFAULT_EVENT_TYPE,
     dryRun: false,
     writeJson: undefined,
-    aiCoachRepo: process.env.AI_COACH_REPO_PATH || DEFAULT_AI_COACH_REPO,
+    aiCoachRepo: env.AI_COACH_REPO_PATH,
   };
+
+  if (env.AI_COACH_PROFILE_REPOSITORY) {
+    Object.assign(args, parseRepository(env.AI_COACH_PROFILE_REPOSITORY));
+  }
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = argv[i + 1];
@@ -29,13 +41,24 @@ function parseArgs(argv) {
     else if (arg === '--days' && next) { args.days = Number.parseInt(next, 10); i++; }
     else if (arg === '--owner' && next) { args.owner = next; i++; }
     else if (arg === '--repo' && next) { args.repo = next; i++; }
+    else if (arg === '--repository' && next) { Object.assign(args, parseRepository(next)); i++; }
     else if (arg === '--event-type' && next) { args.eventType = next; i++; }
     else if (arg === '--write-json' && next) { args.writeJson = next; i++; }
     else if (arg === '--ai-coach-repo' && next) { args.aiCoachRepo = next; i++; }
     else throw new Error(`Unknown or incomplete argument: ${arg}`);
   }
+
   if (!Number.isFinite(args.days) || args.days < 1 || args.days > 366) throw new Error('--days must be between 1 and 366');
   return args;
+}
+
+export function validatePublishArgs(args, env = process.env) {
+  if (!args.aiCoachRepo) throw new Error('AI_COACH_REPO_PATH or --ai-coach-repo is required.');
+  if (!fs.existsSync(args.aiCoachRepo)) throw new Error(`AI Engineer Coach repo not found: ${args.aiCoachRepo}`);
+  if (!args.dryRun) {
+    if (!args.owner || !args.repo) throw new Error('AI_COACH_PROFILE_REPOSITORY or --owner and --repo are required for publish.');
+    if (!env.AI_COACH_PROFILE_TOKEN) throw new Error('AI_COACH_PROFILE_TOKEN is required to dispatch profile metrics.');
+  }
 }
 
 function moduleUrl(repoPath, relativePath) {
@@ -203,14 +226,13 @@ function dispatchMetrics(args, payload, token) {
   });
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
+export async function buildCurrentProfileMetrics(args) {
   const aiCoach = await loadAiCoach(args.aiCoachRepo);
   const dirs = aiCoach.findLogsDirs();
   if (dirs.length === 0) throw new Error('No AI coding session log directories found.');
   const parsed = aiCoach.parseAllLogs(dirs);
   const analyzer = new aiCoach.Analyzer(parsed.sessions, parsed.editLocIndex, parsed.workspaces);
-  const payload = buildPayload({
+  return buildPayload({
     analyzer,
     sessions: parsed.sessions,
     workspaces: parsed.workspaces,
@@ -218,22 +240,28 @@ async function main() {
     toDateStr: aiCoach.toDateStr,
     days: args.days,
   });
+}
+
+export async function runPublish(argv, env = process.env, stdout = process.stdout) {
+  const args = parsePublishArgs(argv, env);
+  validatePublishArgs(args, env);
+  const payload = await buildCurrentProfileMetrics(args);
   const json = `${JSON.stringify(payload, null, 2)}\n`;
   if (args.writeJson) {
     fs.mkdirSync(path.dirname(args.writeJson), { recursive: true });
     fs.writeFileSync(args.writeJson, json, 'utf8');
   }
   if (args.dryRun) {
-    process.stdout.write(json);
+    stdout.write(json);
     return;
   }
-  const token = process.env.AI_COACH_PROFILE_TOKEN;
-  if (!token) throw new Error('AI_COACH_PROFILE_TOKEN is required to dispatch profile metrics.');
-  await dispatchMetrics(args, payload, token);
-  console.log(`Dispatched ${args.eventType} to ${args.owner}/${args.repo}`);
+  await dispatchMetrics(args, payload, env.AI_COACH_PROFILE_TOKEN);
+  stdout.write(`Dispatched ${args.eventType} to ${args.owner}/${args.repo}\n`);
 }
 
-main().catch(error => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  runPublish(process.argv.slice(2)).catch(error => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

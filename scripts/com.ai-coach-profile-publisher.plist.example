@@ -7,7 +7,7 @@
   <string>com.ai-coach-profile-publisher</string>
 
   <key>WorkingDirectory</key>
-  <string>/Users/vin/Documents/Agent Projects/ai-coach-profile-publisher</string>
+  <string>/absolute/path/to/ai-coach-profile-publisher</string>
 
   <key>ProgramArguments</key>
   <array>
@@ -21,8 +21,10 @@
   <dict>
     <key>AI_COACH_PROFILE_TOKEN</key>
     <string>replace-with-fine-grained-github-token</string>
+    <key>AI_COACH_PROFILE_REPOSITORY</key>
+    <string>your-user/your-user</string>
     <key>AI_COACH_REPO_PATH</key>
-    <string>/Users/vin/Documents/Agent Projects/ai-engineering-coach</string>
+    <string>/absolute/path/to/AI-Engineering-Coach</string>
   </dict>
 
   <key>StartCalendarInterval</key>

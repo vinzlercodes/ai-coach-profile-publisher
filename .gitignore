@@ -1,5 +1,11 @@
 node_modules/
 .env
+.env.*
+!.env.example
 *.log
 tmp/
 dist/
+.idea/
+.agents/
+.gitnexus/
+AGENTS.md
