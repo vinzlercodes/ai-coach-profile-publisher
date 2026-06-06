@@ -22,11 +22,35 @@ const payload = {
     toolMasteryScore: 77,
     agenticSdlcCoverage: 83,
   },
+  contextHealthWorkspaces: [
+    {
+      workspaceName: 'ai-coach-profile-publisher',
+      lookupWorkspaceId: 'ai-coach-profile-publisher',
+      contextHealthScore: 96,
+      verdict: 'limited',
+      avgUtilization: 27.1,
+      peakUtilization: 99.2,
+      compactions: 0,
+      requestsWithTokens: 14,
+      promptPreview: 'private prompt text',
+    },
+    {
+      workspaceName: 'Open_Prior_Auth_Workbench',
+      lookupWorkspaceId: 'Doctor',
+      contextHealthScore: 96,
+      verdict: 'limited',
+      avgUtilization: 37,
+      peakUtilization: 100,
+      compactions: 0,
+      requestsWithTokens: 448,
+    },
+  ],
 };
 
 const sanitized = sanitizePayload(payload);
 assert.equal(sanitized.workspaceName, undefined);
 assert.equal(sanitized.promptPreview, undefined);
+assert.equal(sanitized.contextHealthWorkspaces[0].promptPreview, undefined);
 
 const svg = renderMetricsSvg(payload);
 for (const label of [
@@ -40,6 +64,16 @@ for (const label of [
   'Agentic SDLC Coverage',
 ]) {
   assert.match(svg, new RegExp(label.replaceAll('/', '\\/')));
+}
+for (const value of [
+  'Workspace Context Health',
+  'ai-coach-profile-publisher',
+  'Open_Prior_Auth_Workbench',
+  'limited',
+  '27.1%',
+  '448',
+]) {
+  assert.match(svg, new RegExp(value.replaceAll('/', '\\/')));
 }
 assert.doesNotMatch(svg, /secret-project|private prompt text/);
 
