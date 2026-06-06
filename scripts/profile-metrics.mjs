@@ -11,9 +11,16 @@ export const METRIC_KEYS = [
   'agenticSdlcCoverage',
 ];
 
+const CONTEXT_VERDICTS = new Set(['optimal', 'degraded', 'limited', 'no data']);
+
 export function clampScore(value) {
   if (!Number.isFinite(Number(value))) return 0;
   return Math.max(0, Math.min(100, Math.round(Number(value))));
+}
+
+function clampPercent(value) {
+  if (!Number.isFinite(Number(value))) return 0;
+  return Math.round(Math.max(0, Math.min(100, Number(value))) * 10) / 10;
 }
 
 export function cleanRate(value) {
@@ -45,8 +52,40 @@ function antiPatternInverseScore(current, currentRate) {
   return clampScore(100 - currentRate * 3 + Math.max(0, currentRate - 10) * 2);
 }
 
+function cleanContextHealthWorkspace(value = {}) {
+  const verdict = String(value.verdict ?? 'no data');
+  return {
+    workspaceName: String(value.workspaceName ?? ''),
+    lookupWorkspaceId: String(value.lookupWorkspaceId ?? value.workspaceName ?? ''),
+    contextHealthScore: clampScore(value.contextHealthScore),
+    verdict: CONTEXT_VERDICTS.has(verdict) ? verdict : 'no data',
+    avgUtilization: clampPercent(value.avgUtilization),
+    peakUtilization: clampPercent(value.peakUtilization),
+    compactions: Math.max(0, Math.round(Number(value.compactions ?? 0))),
+    requestsWithTokens: Math.max(0, Math.round(Number(value.requestsWithTokens ?? 0))),
+  };
+}
+
+function cleanContextHealthWorkspaces(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map(cleanContextHealthWorkspace).filter(workspace => workspace.workspaceName);
+}
+
+function weightedContextHealthScore(workspaces, fallback) {
+  if (workspaces.length === 0) return clampScore(fallback);
+  const totalWeight = workspaces.reduce((sum, workspace) => sum + workspace.requestsWithTokens, 0);
+  if (totalWeight > 0) {
+    return clampScore(workspaces.reduce(
+      (sum, workspace) => sum + workspace.contextHealthScore * workspace.requestsWithTokens,
+      0,
+    ) / totalWeight);
+  }
+  return clampScore(workspaces.reduce((sum, workspace) => sum + workspace.contextHealthScore, 0) / workspaces.length);
+}
+
 export function sanitizeProfileMetricsPayload(value = {}) {
   const metrics = value.metrics ?? {};
+  const contextHealthWorkspaces = cleanContextHealthWorkspaces(value.contextHealthWorkspaces);
   return {
     schemaVersion: 1,
     generatedAt: typeof value.generatedAt === 'string' ? value.generatedAt : new Date().toISOString(),
@@ -56,12 +95,14 @@ export function sanitizeProfileMetricsPayload(value = {}) {
       key,
       key === 'antiPatternRate' ? cleanRate(metrics[key]) : clampScore(metrics[key]),
     ])),
+    contextHealthWorkspaces,
   };
 }
 
 export function buildProfileMetricsPayload(input) {
   const current = cleanWindow(input.current);
   const previous = cleanWindow(input.previous);
+  const contextHealthWorkspaces = cleanContextHealthWorkspaces(input.contextHealthWorkspaces);
   const currentRate = antiPatternRatePer100(current.antiPatternOccurrences, current.requests);
   const previousRate = antiPatternRatePer100(previous.antiPatternOccurrences, previous.requests);
   const resolution = computeAntiPatternResolutionRate(currentRate, previousRate);
@@ -70,7 +111,7 @@ export function buildProfileMetricsPayload(input) {
     aiPracticeScore: 0,
     antiPatternRate: currentRate,
     antiPatternResolutionRate: resolution,
-    contextHealthScore: clampScore(input.contextHealthScore),
+    contextHealthScore: weightedContextHealthScore(contextHealthWorkspaces, input.contextHealthScore),
     promptQualityScore: clampScore(input.promptQualityScore),
     codeReviewVerificationScore: clampScore(input.codeReviewVerificationScore),
     toolMasteryScore: clampScore(input.toolMasteryScore),
@@ -91,6 +132,7 @@ export function buildProfileMetricsPayload(input) {
     current,
     previous,
     metrics,
+    contextHealthWorkspaces,
   });
 }
 

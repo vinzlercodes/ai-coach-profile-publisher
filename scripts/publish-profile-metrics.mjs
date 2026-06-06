@@ -11,12 +11,38 @@ import {
 } from './profile-metrics.mjs';
 
 export const DEFAULT_EVENT_TYPE = 'ai-coach-metrics';
+export const DEFAULT_CONTEXT_HEALTH_WORKSPACES = [
+  { workspaceName: 'ai-coach-profile-publisher', lookupWorkspaceId: 'ai-coach-profile-publisher' },
+  { workspaceName: 'DecisionRisk', lookupWorkspaceId: 'DecisionRisk' },
+  { workspaceName: 'Open_Prior_Auth_Workbench', lookupWorkspaceId: 'Doctor' },
+  { workspaceName: 'codex-telegram-remote', lookupWorkspaceId: 'hermes' },
+];
 
 export function parseRepository(value) {
   const repository = String(value ?? '').trim();
   const match = repository.match(/^([^/\s]+)\/([^/\s]+)$/);
   if (!match) throw new Error('Repository must use owner/repo format.');
   return { owner: match[1], repo: match[2] };
+}
+
+function parseContextHealthWorkspace(value) {
+  const entry = String(value ?? '').trim();
+  if (!entry) throw new Error('Workspace config must not be empty.');
+  const separator = entry.indexOf('=');
+  if (separator === -1) return { workspaceName: entry, lookupWorkspaceId: entry };
+  const workspaceName = entry.slice(0, separator).trim();
+  const lookupWorkspaceId = entry.slice(separator + 1).trim();
+  if (!workspaceName || !lookupWorkspaceId) throw new Error('Workspace config must use LABEL=WORKSPACE_ID.');
+  return { workspaceName, lookupWorkspaceId };
+}
+
+function parseContextHealthWorkspaces(value) {
+  if (!value) return DEFAULT_CONTEXT_HEALTH_WORKSPACES;
+  return String(value)
+    .split(',')
+    .map(entry => entry.trim())
+    .filter(Boolean)
+    .map(parseContextHealthWorkspace);
 }
 
 export function parsePublishArgs(argv, env = process.env) {
@@ -28,12 +54,14 @@ export function parsePublishArgs(argv, env = process.env) {
     dryRun: false,
     writeJson: undefined,
     aiCoachRepo: env.AI_COACH_REPO_PATH,
+    contextHealthWorkspaces: parseContextHealthWorkspaces(env.AI_COACH_PROFILE_WORKSPACES),
   };
 
   if (env.AI_COACH_PROFILE_REPOSITORY) {
     Object.assign(args, parseRepository(env.AI_COACH_PROFILE_REPOSITORY));
   }
 
+  let hasCliWorkspaces = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = argv[i + 1];
@@ -45,6 +73,14 @@ export function parsePublishArgs(argv, env = process.env) {
     else if (arg === '--event-type' && next) { args.eventType = next; i++; }
     else if (arg === '--write-json' && next) { args.writeJson = next; i++; }
     else if (arg === '--ai-coach-repo' && next) { args.aiCoachRepo = next; i++; }
+    else if (arg === '--workspace' && next) {
+      if (!hasCliWorkspaces) {
+        args.contextHealthWorkspaces = [];
+        hasCliWorkspaces = true;
+      }
+      args.contextHealthWorkspaces.push(parseContextHealthWorkspace(next));
+      i++;
+    }
     else throw new Error(`Unknown or incomplete argument: ${arg}`);
   }
 
@@ -159,14 +195,42 @@ function countSdlcTools(sessions, filter) {
   return tools.size;
 }
 
-function buildPayload({ analyzer, sessions, workspaces, classifyWorkType, toDateStr, days }) {
+function buildContextHealthWorkspace(analyzer, current, workspace) {
+  const data = analyzer.getContextManagement({
+    ...current,
+    workspaceId: workspace.lookupWorkspaceId,
+  });
+  const workspaceData = data.workspaces[0];
+  return {
+    workspaceName: workspace.workspaceName,
+    lookupWorkspaceId: workspace.lookupWorkspaceId,
+    contextHealthScore: data.overallScore,
+    verdict: workspaceData?.verdict ?? 'no data',
+    avgUtilization: workspaceData?.avgUtilization ?? 0,
+    peakUtilization: workspaceData?.peakUtilization ?? 0,
+    compactions: workspaceData?.compactionCount ?? data.totalCompactions ?? 0,
+    requestsWithTokens: workspaceData?.requestsWithTokens ?? 0,
+  };
+}
+
+export function buildPayload({
+  analyzer,
+  sessions,
+  workspaces,
+  classifyWorkType,
+  toDateStr,
+  days,
+  contextHealthWorkspaces = DEFAULT_CONTEXT_HEALTH_WORKSPACES,
+}) {
   const { current, previous } = buildWindows(toDateStr, days);
   const currentStats = analyzer.getStats(current);
   const previousStats = analyzer.getStats(previous);
   const currentPatterns = analyzer.getAntiPatterns(current);
   const previousPatterns = analyzer.getAntiPatterns(previous);
-  const configHealth = analyzer.getConfigHealth(current);
   const hasData = currentStats.totalRequests > 0;
+  const workspaceContextHealth = contextHealthWorkspaces.map(workspace =>
+    buildContextHealthWorkspace(analyzer, current, workspace)
+  );
   const sdlcCoverage = computeAgenticSdlcCoverage({
     workTypeDistribution: buildWorkTypeDistribution(classifyWorkType, sessions, current),
     mcpServerCount: countSdlcTools(sessions, current),
@@ -190,7 +254,8 @@ function buildPayload({ analyzer, sessions, workspaces, classifyWorkType, toDate
     promptQualityScore: hasData ? groupScore(currentPatterns.groupScores, 'prompt-quality') : 0,
     codeReviewVerificationScore: hasData ? groupScore(currentPatterns.groupScores, 'code-review') : 0,
     toolMasteryScore: hasData ? groupScore(currentPatterns.groupScores, 'tool-mastery') : 0,
-    contextHealthScore: hasData ? configHealth.overallScore : 0,
+    contextHealthScore: 0,
+    contextHealthWorkspaces: hasData ? workspaceContextHealth : [],
     agenticSdlcCoverage: hasData ? sdlcCoverage : 0,
   });
 }
@@ -239,6 +304,7 @@ export async function buildCurrentProfileMetrics(args) {
     classifyWorkType: aiCoach.classifyWorkType,
     toDateStr: aiCoach.toDateStr,
     days: args.days,
+    contextHealthWorkspaces: args.contextHealthWorkspaces,
   });
 }
 
