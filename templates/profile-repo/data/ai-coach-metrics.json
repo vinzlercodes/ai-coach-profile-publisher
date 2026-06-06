@@ -22,5 +22,47 @@
     "codeReviewVerificationScore": 0,
     "toolMasteryScore": 0,
     "agenticSdlcCoverage": 0
-  }
+  },
+  "contextHealthWorkspaces": [
+    {
+      "workspaceName": "ai-coach-profile-publisher",
+      "lookupWorkspaceId": "ai-coach-profile-publisher",
+      "contextHealthScore": 0,
+      "verdict": "no data",
+      "avgUtilization": 0,
+      "peakUtilization": 0,
+      "compactions": 0,
+      "requestsWithTokens": 0
+    },
+    {
+      "workspaceName": "DecisionRisk",
+      "lookupWorkspaceId": "DecisionRisk",
+      "contextHealthScore": 0,
+      "verdict": "no data",
+      "avgUtilization": 0,
+      "peakUtilization": 0,
+      "compactions": 0,
+      "requestsWithTokens": 0
+    },
+    {
+      "workspaceName": "Open_Prior_Auth_Workbench",
+      "lookupWorkspaceId": "Doctor",
+      "contextHealthScore": 0,
+      "verdict": "no data",
+      "avgUtilization": 0,
+      "peakUtilization": 0,
+      "compactions": 0,
+      "requestsWithTokens": 0
+    },
+    {
+      "workspaceName": "codex-telegram-remote",
+      "lookupWorkspaceId": "hermes",
+      "contextHealthScore": 0,
+      "verdict": "no data",
+      "avgUtilization": 0,
+      "peakUtilization": 0,
+      "compactions": 0,
+      "requestsWithTokens": 0
+    }
+  ]
 }
