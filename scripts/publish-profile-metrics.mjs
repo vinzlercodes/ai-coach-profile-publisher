@@ -196,20 +196,34 @@ function countSdlcTools(sessions, filter) {
 }
 
 function buildContextHealthWorkspace(analyzer, current, workspace) {
-  const data = analyzer.getContextManagement({
+  const filter = {
     ...current,
     workspaceId: workspace.lookupWorkspaceId,
-  });
+  };
+  const data = analyzer.getContextManagement(filter);
+  const config = analyzer.getConfigHealth(filter);
   const workspaceData = data.workspaces[0];
+  const configWorkspace = config.workspaces[0];
   return {
     workspaceName: workspace.workspaceName,
     lookupWorkspaceId: workspace.lookupWorkspaceId,
     contextHealthScore: data.overallScore,
+    contextManagementScore: data.overallScore,
+    contextQualityScore: config.overallScore,
+    agenticReadinessScore: config.agenticReadiness?.score ?? 0,
+    instructionQualityScore: configWorkspace?.instructionQualityScore ?? 0,
+    progressiveDisclosureScore: configWorkspace?.progressiveDisclosureScore ?? 0,
     verdict: workspaceData?.verdict ?? 'no data',
     avgUtilization: workspaceData?.avgUtilization ?? 0,
     peakUtilization: workspaceData?.peakUtilization ?? 0,
     compactions: workspaceData?.compactionCount ?? data.totalCompactions ?? 0,
     requestsWithTokens: workspaceData?.requestsWithTokens ?? 0,
+    configFiles: configWorkspace?.configFiles?.length ?? 0,
+    hasInstructions: configWorkspace?.hasInstructions ?? false,
+    hasPrompts: configWorkspace?.hasPrompts ?? false,
+    hasAgents: configWorkspace?.hasAgents ?? false,
+    hasSkills: configWorkspace?.hasSkills ?? false,
+    hasHooks: configWorkspace?.hasHooks ?? false,
   };
 }
 
@@ -255,6 +269,7 @@ export function buildPayload({
     codeReviewVerificationScore: hasData ? groupScore(currentPatterns.groupScores, 'code-review') : 0,
     toolMasteryScore: hasData ? groupScore(currentPatterns.groupScores, 'tool-mastery') : 0,
     contextHealthScore: 0,
+    contextQualityScore: 0,
     contextHealthWorkspaces: hasData ? workspaceContextHealth : [],
     agenticSdlcCoverage: hasData ? sdlcCoverage : 0,
   });

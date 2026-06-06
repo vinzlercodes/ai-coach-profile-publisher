@@ -5,6 +5,7 @@ export const METRIC_KEYS = [
   'antiPatternRate',
   'antiPatternResolutionRate',
   'contextHealthScore',
+  'contextQualityScore',
   'promptQualityScore',
   'codeReviewVerificationScore',
   'toolMasteryScore',
@@ -54,15 +55,27 @@ function antiPatternInverseScore(current, currentRate) {
 
 function cleanContextHealthWorkspace(value = {}) {
   const verdict = String(value.verdict ?? 'no data');
+  const contextManagementScore = clampScore(value.contextManagementScore ?? value.contextHealthScore);
   return {
     workspaceName: String(value.workspaceName ?? ''),
     lookupWorkspaceId: String(value.lookupWorkspaceId ?? value.workspaceName ?? ''),
-    contextHealthScore: clampScore(value.contextHealthScore),
+    contextHealthScore: contextManagementScore,
+    contextManagementScore,
+    contextQualityScore: clampScore(value.contextQualityScore),
+    agenticReadinessScore: clampScore(value.agenticReadinessScore),
+    instructionQualityScore: clampScore(value.instructionQualityScore),
+    progressiveDisclosureScore: clampScore(value.progressiveDisclosureScore),
     verdict: CONTEXT_VERDICTS.has(verdict) ? verdict : 'no data',
     avgUtilization: clampPercent(value.avgUtilization),
     peakUtilization: clampPercent(value.peakUtilization),
     compactions: Math.max(0, Math.round(Number(value.compactions ?? 0))),
     requestsWithTokens: Math.max(0, Math.round(Number(value.requestsWithTokens ?? 0))),
+    configFiles: Math.max(0, Math.round(Number(value.configFiles ?? 0))),
+    hasInstructions: Boolean(value.hasInstructions),
+    hasPrompts: Boolean(value.hasPrompts),
+    hasAgents: Boolean(value.hasAgents),
+    hasSkills: Boolean(value.hasSkills),
+    hasHooks: Boolean(value.hasHooks),
   };
 }
 
@@ -81,6 +94,18 @@ function weightedContextHealthScore(workspaces, fallback) {
     ) / totalWeight);
   }
   return clampScore(workspaces.reduce((sum, workspace) => sum + workspace.contextHealthScore, 0) / workspaces.length);
+}
+
+function weightedContextQualityScore(workspaces, fallback) {
+  if (workspaces.length === 0) return clampScore(fallback);
+  const totalWeight = workspaces.reduce((sum, workspace) => sum + workspace.requestsWithTokens, 0);
+  if (totalWeight > 0) {
+    return clampScore(workspaces.reduce(
+      (sum, workspace) => sum + workspace.contextQualityScore * workspace.requestsWithTokens,
+      0,
+    ) / totalWeight);
+  }
+  return clampScore(workspaces.reduce((sum, workspace) => sum + workspace.contextQualityScore, 0) / workspaces.length);
 }
 
 export function sanitizeProfileMetricsPayload(value = {}) {
@@ -112,6 +137,7 @@ export function buildProfileMetricsPayload(input) {
     antiPatternRate: currentRate,
     antiPatternResolutionRate: resolution,
     contextHealthScore: weightedContextHealthScore(contextHealthWorkspaces, input.contextHealthScore),
+    contextQualityScore: weightedContextQualityScore(contextHealthWorkspaces, input.contextQualityScore),
     promptQualityScore: clampScore(input.promptQualityScore),
     codeReviewVerificationScore: clampScore(input.codeReviewVerificationScore),
     toolMasteryScore: clampScore(input.toolMasteryScore),
