@@ -4,7 +4,7 @@ Publish sanitized Microsoft AI Engineer Coach metrics to your GitHub profile REA
 
 This project is a local-only companion for [Microsoft AI Engineer Coach](https://github.com/microsoft/AI-Engineering-Coach). It reads your local AI Engineer Coach checkout, computes public aggregate metrics, and dispatches only sanitized JSON to your GitHub profile repository. The profile repo workflow renders the metrics into an SVG card.
 
-It does not upload prompts, workspace names, file paths, model names, screenshots, or anti-pattern details.
+It does not upload prompts, file paths, model names, screenshots, or anti-pattern details. It publishes only configured workspace display labels, not raw private workspace paths.
 
 ## What You Get
 
@@ -44,9 +44,25 @@ Create local env vars in your shell or copy `.env.example` into your own private
 export AI_COACH_PROFILE_TOKEN="github_pat_..."
 export AI_COACH_PROFILE_REPOSITORY="your-user/your-user"
 export AI_COACH_REPO_PATH="/absolute/path/to/AI-Engineering-Coach"
+export AI_COACH_PROFILE_WORKSPACES="ai-coach-profile-publisher,DecisionRisk,Open_Prior_Auth_Workbench=Doctor,codex-telegram-remote=hermes"
 ```
 
 Config precedence is CLI args over env vars.
+
+By default, context rows track:
+
+- `ai-coach-profile-publisher` -> `ai-coach-profile-publisher`
+- `DecisionRisk` -> `DecisionRisk`
+- `Open_Prior_Auth_Workbench` -> `Doctor`
+- `codex-telegram-remote` -> `hermes`
+
+Add or override future workspaces with repeated CLI args or env config:
+
+```bash
+npm run dry-run -- --ai-coach-repo "$AI_COACH_REPO_PATH" --workspace LABEL=WORKSPACE_ID --workspace another-project
+```
+
+Bare workspace values use the same public display label and AI Coach workspace lookup ID.
 
 ## Install Profile Repo Template
 
@@ -109,6 +125,7 @@ Common options:
 - `--days 30`
 - `--event-type ai-coach-metrics`
 - `--write-json out/metrics.json`
+- `--workspace LABEL=WORKSPACE_ID`
 - `--force` for template install overwrites
 
 ## Schedule With launchd
@@ -144,7 +161,7 @@ tail -f /tmp/ai-coach-profile-publisher.err.log
 
 ## Privacy
 
-The publisher sends only the sanitized schema in `data/ai-coach-metrics.json`. It strips private fields and only includes dates, request counts, anti-pattern counts, and aggregate scores.
+The publisher sends only the sanitized schema in `data/ai-coach-metrics.json`. It strips private fields and only includes dates, request counts, anti-pattern counts, aggregate scores, configured workspace display labels, and compact context config signals.
 
 ## Disclaimer
 

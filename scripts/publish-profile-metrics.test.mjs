@@ -71,11 +71,22 @@ const sanitized = sanitizeProfileMetricsPayload({
       workspaceName: 'Visible Project',
       lookupWorkspaceId: 'lookup-id',
       contextHealthScore: 110,
+      contextManagementScore: 111,
+      contextQualityScore: 56.4,
+      agenticReadinessScore: 40.2,
+      instructionQualityScore: 87.7,
+      progressiveDisclosureScore: 75.4,
       verdict: 'limited',
       avgUtilization: 44.44,
       peakUtilization: 120,
       compactions: 2.2,
       requestsWithTokens: 10.4,
+      configFiles: 8.4,
+      hasInstructions: true,
+      hasPrompts: false,
+      hasAgents: true,
+      hasSkills: true,
+      hasHooks: false,
       promptPreview: 'private prompt',
     },
   ],
@@ -87,11 +98,22 @@ assert.deepEqual(sanitized.contextHealthWorkspaces, [
     workspaceName: 'Visible Project',
     lookupWorkspaceId: 'lookup-id',
     contextHealthScore: 100,
+    contextManagementScore: 100,
+    contextQualityScore: 56,
+    agenticReadinessScore: 40,
+    instructionQualityScore: 88,
+    progressiveDisclosureScore: 75,
     verdict: 'limited',
     avgUtilization: 44.4,
     peakUtilization: 100,
     compactions: 2,
     requestsWithTokens: 10,
+    configFiles: 8,
+    hasInstructions: true,
+    hasPrompts: false,
+    hasAgents: true,
+    hasSkills: true,
+    hasHooks: false,
   },
 ]);
 assert.doesNotMatch(JSON.stringify(sanitized), /private-workspace|private prompt/);
@@ -105,13 +127,15 @@ const weightedContextHealth = buildProfileMetricsPayload({
   toolMasteryScore: 50,
   agenticSdlcCoverage: 50,
   contextHealthWorkspaces: [
-    { workspaceName: 'Small', lookupWorkspaceId: 'Small', contextHealthScore: 90, verdict: 'optimal', requestsWithTokens: 10 },
-    { workspaceName: 'Large', lookupWorkspaceId: 'Large', contextHealthScore: 30, verdict: 'limited', requestsWithTokens: 30 },
+    { workspaceName: 'Small', lookupWorkspaceId: 'Small', contextHealthScore: 90, contextQualityScore: 80, verdict: 'optimal', requestsWithTokens: 10 },
+    { workspaceName: 'Large', lookupWorkspaceId: 'Large', contextHealthScore: 30, contextQualityScore: 20, verdict: 'limited', requestsWithTokens: 30 },
   ],
 });
 assert.equal(weightedContextHealth.metrics.contextHealthScore, 45);
+assert.equal(weightedContextHealth.metrics.contextQualityScore, 35);
 
 const contextCalls = [];
+const qualityCalls = [];
 const payload = buildPayload({
   analyzer: {
     getStats() { return { totalRequests: 40 }; },
@@ -135,6 +159,27 @@ const payload = buildPayload({
         }],
       };
     },
+    getConfigHealth(filter) {
+      qualityCalls.push(filter.workspaceId);
+      const data = {
+        Profile: { score: 80, readiness: 60, quality: 70, pd: 50, files: 3, hasSkills: true },
+        Doctor: { score: 20, readiness: 30, quality: 40, pd: 10, files: 1, hasSkills: false },
+      }[filter.workspaceId];
+      return {
+        overallScore: data.score,
+        agenticReadiness: { score: data.readiness },
+        workspaces: [{
+          instructionQualityScore: data.quality,
+          progressiveDisclosureScore: data.pd,
+          configFiles: Array.from({ length: data.files }, () => ({})),
+          hasInstructions: true,
+          hasPrompts: false,
+          hasAgents: false,
+          hasSkills: data.hasSkills,
+          hasHooks: false,
+        }],
+      };
+    },
   },
   sessions: [],
   workspaces: new Map(),
@@ -147,8 +192,13 @@ const payload = buildPayload({
   ],
 });
 assert.deepEqual(contextCalls, ['Profile', 'Doctor']);
+assert.deepEqual(qualityCalls, ['Profile', 'Doctor']);
 assert.equal(payload.metrics.contextHealthScore, 45);
+assert.equal(payload.metrics.contextQualityScore, 35);
 assert.deepEqual(payload.contextHealthWorkspaces.map(workspace => workspace.workspaceName), [
   'Profile Display',
   'Open_Prior_Auth_Workbench',
 ]);
+assert.deepEqual(payload.contextHealthWorkspaces.map(workspace => workspace.contextManagementScore), [90, 30]);
+assert.deepEqual(payload.contextHealthWorkspaces.map(workspace => workspace.contextQualityScore), [80, 20]);
+assert.deepEqual(payload.contextHealthWorkspaces.map(workspace => workspace.agenticReadinessScore), [60, 30]);
