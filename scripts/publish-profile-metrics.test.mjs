@@ -4,6 +4,7 @@ import {
   computeAgenticSdlcCoverage,
   sanitizeProfileMetricsPayload,
 } from './profile-metrics.mjs';
+import { buildPayload } from './publish-profile-metrics.mjs';
 
 const improved = buildProfileMetricsPayload({
   generatedAt: '2026-05-31T00:00:00.000Z',
@@ -65,7 +66,89 @@ const sanitized = sanitizeProfileMetricsPayload({
   ...improved,
   workspaceName: 'private-workspace',
   promptPreview: 'private prompt',
+  contextHealthWorkspaces: [
+    {
+      workspaceName: 'Visible Project',
+      lookupWorkspaceId: 'lookup-id',
+      contextHealthScore: 110,
+      verdict: 'limited',
+      avgUtilization: 44.44,
+      peakUtilization: 120,
+      compactions: 2.2,
+      requestsWithTokens: 10.4,
+      promptPreview: 'private prompt',
+    },
+  ],
 });
 assert.equal(sanitized.workspaceName, undefined);
 assert.equal(sanitized.promptPreview, undefined);
+assert.deepEqual(sanitized.contextHealthWorkspaces, [
+  {
+    workspaceName: 'Visible Project',
+    lookupWorkspaceId: 'lookup-id',
+    contextHealthScore: 100,
+    verdict: 'limited',
+    avgUtilization: 44.4,
+    peakUtilization: 100,
+    compactions: 2,
+    requestsWithTokens: 10,
+  },
+]);
 assert.doesNotMatch(JSON.stringify(sanitized), /private-workspace|private prompt/);
+
+const weightedContextHealth = buildProfileMetricsPayload({
+  generatedAt: '2026-05-31T00:00:00.000Z',
+  current: { fromDate: '2026-05-01', toDate: '2026-05-30', requests: 100, antiPatternOccurrences: 0 },
+  previous: { fromDate: '2026-04-01', toDate: '2026-04-30', requests: 100, antiPatternOccurrences: 0 },
+  promptQualityScore: 50,
+  codeReviewVerificationScore: 50,
+  toolMasteryScore: 50,
+  agenticSdlcCoverage: 50,
+  contextHealthWorkspaces: [
+    { workspaceName: 'Small', lookupWorkspaceId: 'Small', contextHealthScore: 90, verdict: 'optimal', requestsWithTokens: 10 },
+    { workspaceName: 'Large', lookupWorkspaceId: 'Large', contextHealthScore: 30, verdict: 'limited', requestsWithTokens: 30 },
+  ],
+});
+assert.equal(weightedContextHealth.metrics.contextHealthScore, 45);
+
+const contextCalls = [];
+const payload = buildPayload({
+  analyzer: {
+    getStats() { return { totalRequests: 40 }; },
+    getAntiPatterns() { return { totalOccurrences: 0, groupScores: [] }; },
+    getContextManagement(filter) {
+      contextCalls.push(filter.workspaceId);
+      const data = {
+        Profile: { score: 90, weight: 10, verdict: 'optimal' },
+        Doctor: { score: 30, weight: 30, verdict: 'limited' },
+      }[filter.workspaceId];
+      return {
+        overallScore: data.score,
+        workspaces: [{
+          workspaceName: filter.workspaceId,
+          score: data.score,
+          verdict: data.verdict,
+          avgUtilization: 25,
+          peakUtilization: 80,
+          compactionCount: 1,
+          requestsWithTokens: data.weight,
+        }],
+      };
+    },
+  },
+  sessions: [],
+  workspaces: new Map(),
+  classifyWorkType: () => 'other',
+  toDateStr: timestamp => new Date(timestamp).toISOString().slice(0, 10),
+  days: 30,
+  contextHealthWorkspaces: [
+    { workspaceName: 'Profile Display', lookupWorkspaceId: 'Profile' },
+    { workspaceName: 'Open_Prior_Auth_Workbench', lookupWorkspaceId: 'Doctor' },
+  ],
+});
+assert.deepEqual(contextCalls, ['Profile', 'Doctor']);
+assert.equal(payload.metrics.contextHealthScore, 45);
+assert.deepEqual(payload.contextHealthWorkspaces.map(workspace => workspace.workspaceName), [
+  'Profile Display',
+  'Open_Prior_Auth_Workbench',
+]);
